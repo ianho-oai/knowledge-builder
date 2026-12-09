@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "knowledge-builder": {
+      "command": "python3",
+      "args": [
+        "-B",
+        "./server.py"
+      ],
+      "cwd": "."
+    }
+  }
+}

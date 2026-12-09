@@ -1,0 +1,3 @@
+interface:
+  display_name: "Knowledge Builder Changelog"
+  short_description: "Save decisions and resume a private knowledge run"

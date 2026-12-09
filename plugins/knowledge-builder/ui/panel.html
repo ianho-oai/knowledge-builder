@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knowledge Builder</title>
+<style>
+ :root{color-scheme:light dark;font:14px/1.45 system-ui,sans-serif;color:CanvasText;background:Canvas}
+*{box-sizing:border-box}body{margin:0}main{max-width:34rem;margin:auto;padding:16px;overflow-wrap:anywhere}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{border-bottom:1px solid GrayText;padding-bottom:8px}
+h1{font-size:20px;line-height:1.25;margin:12px 0 4px}h2{font-size:15px;margin:0 0 5px}
+p{margin:4px 0 8px}small,.muted,footer{color:GrayText}
+button,textarea,select{font:inherit;color:ButtonText;background:ButtonFace;border:1px solid GrayText;border-radius:7px;padding:6px 10px}
+button{cursor:pointer}button:focus-visible,summary:focus-visible{outline:2px solid Highlight;outline-offset:2px}
+.primary{background:CanvasText;color:Canvas;border-color:CanvasText;font-weight:600}
+.callout{border:1px solid GrayText;border-radius:9px;padding:10px;margin-top:10px}.callout h3{margin:0 0 4px}
+details{margin-top:8px}summary{cursor:pointer}label{display:block;margin:6px 0}textarea,select{max-width:100%;width:100%}textarea{min-height:48px}
+footer{border-top:1px solid GrayText;padding-top:8px;margin-top:10px;font-size:12px}
+.rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:12px 0;padding:0;list-style:none}
+.rail li{border-top:2px solid GrayText;padding-top:4px;font-size:12px;color:GrayText}.rail .active,.rail .done{border-color:CanvasText;color:CanvasText}
+.rail .active{font-weight:700;border-top-width:4px;padding-top:2px}
+#notice:not(:empty){margin:8px 0}.link{border:0;background:none;padding:4px 0;color:CanvasText;text-decoration:underline}
+#runs{display:grid;justify-items:start;gap:6px} [hidden]{display:none!important}
+</style></head><body><main>
+<header><strong>Knowledge Builder</strong><button id="switch" type="button" hidden>Choose run</button></header>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="picker"><h1>Open a knowledge run</h1><p id="start">Connecting to your local run store…</p><div id="runs"></div></section>
+<section id="run" hidden><h1 id="title"></h1><ol class="rail" id="rail" aria-label="Run progress"></ol>
+<article id="content"></article>
+<footer><span id="updated"></span><button id="refresh" type="button" class="link">Refresh</button></footer></section>
+</main><script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const pending = new Map();
+  let seq=0, origin=null, run=null, epoch=0, busy=false, retry=null, dirty=false;
+  function send(method,params,notification=false){
+    const msg={jsonrpc:'2.0',method,params};
+    if(notification){parent.postMessage(msg,origin||'*');return;}
+    msg.id=++seq;
+    return new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>{pending.delete(msg.id);reject(Error('The host did not respond. Reopen the panel or use the workflow in chat.'));},10000);
+      pending.set(msg.id,{resolve,reject,timeout});parent.postMessage(msg,origin||'*');
+    });
+  }
+  function unpack(result){
+    if(result.isError)throw Error(result.content?.[0]?.text||'The action could not be completed.');
+    return result.structuredContent||JSON.parse(result.content[0].text);
+  }
+  function call(name,args={}){return send('tools/call',{name,arguments:args}).then(unpack);}
+  function node(tag,value,cls){const e=document.createElement(tag);if(value!=null)e.textContent=value;if(cls)e.className=cls;return e;}
+  function btn(label,fn,cls){const b=node('button',label,cls);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(error);return b;}
+  function note(msg){$('notice').textContent=msg;}
+  function error(e){note(e.message||String(e));}
+  function showPicker(list){
+    run=null;epoch++;dirty=false;$('picker').hidden=false;$('run').hidden=true;$('switch').hidden=true;
+    $('start').textContent=list.length?'Choose the run you want to review.':'Ask Knowledge Builder to start a run in this conversation. Then reopen this panel.';
+    $('runs').replaceChildren(...list.map(item=>btn(item.title+' · '+item.tenant,()=>open(item.id))));
+  }
+  async function choose(){const n=++epoch;const result=await call('kb_runs');if(n===epoch)showPicker(result.runs);}
+  async function open(id){
+    const n=++epoch;const result=await call('kb_get',{run:id});
+    if(n!==epoch)return;
+    dirty=false;retry=null;note('');display(result);
+  }
+  function display(data){
+    run=data;$('picker').hidden=true;$('run').hidden=false;$('switch').hidden=false;
+    $('title').textContent=run.title;
+    $('updated').textContent='Saved '+new Date(run.updated).toLocaleString();
+    const steps=['Discover','Build','Verify','Release'];
+    const stage=({'Draft':1,'Verify':2,'Verified':2,'Published':3})[run.stage]??0;
+    $('rail').replaceChildren(...steps.map((name,i)=>{
+      const step=node('li',name,i===stage?'active':i<stage?'done':'');
+      if(i===stage)step.setAttribute('aria-current','step');
+      return step;
+    }));
+    draw();
+  }
+  function detail(label,body){const d=node('details');d.append(node('summary',label),body);return d;}
+  async function resume(){
+    try {
+      await send('ui/message',{role:'user',content:[{type:'text',text:'Resume Knowledge Builder run '+run.id+'. Read the latest decisions and continue its authorized work.'}]});
+    } catch {
+      note('In chat, ask Knowledge Builder to resume run '+run.id+'.');
+    }
+  }
+  function draw(){
+    const main=$('content');main.replaceChildren();
+    const waiting=run.decisions.filter(item=>item.waiting);
+    const answered=run.decisions.filter(item=>item.response);
+    const ready=run.questions.filter(q=>q.status==='ready').length;
+    main.append(node('h2',run.stage),
+      node('p',run.next),
+      node('small',ready+'/'+run.questions.length+' topics ready · '+run.source_map.items.length+' sources'));
+    if(waiting.length){
+      main.append(node('h2','Your input'+(waiting.length>1?' · '+waiting.length+' open':'')));
+      decision(main,waiting[0]);
+    } else if(answered.length) {
+      const changes=node('div');
+      answered.forEach(item=>decision(changes,item,true));
+      main.append(detail('Saved decisions',changes));
+    }
+    if(run.checkpoint?.summary){
+      const checkpoint=node('div');
+      checkpoint.append(node('p',run.checkpoint.summary),node('p',run.checkpoint.next));
+      main.append(detail('Last checkpoint',checkpoint));
+    }
+    if(run.goal==='release' && run.verification?.passed && run.released!==run.candidate){
+      const card=node('div',null,'callout');
+      card.append(node('h2',run.approval?'Release approved':'Approve release?'),
+        node('p',run.destination+' · '+run.audience));
+      if(!run.approval)card.append(btn('Approve this revision',()=>write('kb_approve_release',
+        {candidate:run.candidate,destination:run.destination}),'primary'));
+      main.append(card);
+    }
+    const actions=node('div');
+    actions.append(btn('Continue in chat',resume,'link'));
+    main.append(actions);
+  }
+  function decision(main,d,review=false){
+    const box=node('div',null,'callout');const body=node('form');
+    box.append(node('h3',d.prompt),node('p',d.reason));
+    const select=node('select');select.setAttribute('aria-label',d.prompt);
+    const option=(key,label)=>{const o=node('option',label);o.value=key;select.append(o);};
+    option('','Choose an answer');d.choices.forEach((c,i)=>option(String(i),c.label+' — '+c.effect));
+    option('other','Give a different answer');option('deferred','I’m not sure yet');option('referred','Ask another owner');
+    const label=node('label','Add a qualification or name the right owner');const input=node('textarea');label.append(input);
+    const submit=node('button','Save answer','primary');submit.type='submit';
+    body.append(select,label,submit);body.oninput=()=>{dirty=true;retry=null;};
+    body.onsubmit=async e=>{
+      e.preventDefault();if(busy)return;
+      const val=select.value, note=input.value.trim();if(!val||(['other','referred'].includes(val)&&!note)){error(Error('Choose an answer and add the requested detail.'));return;}
+      const answer=d.choices[Number(val)]?.label||note||'Deferred';
+      const key=retry||('r'+Date.now().toString(36)+Math.random().toString(36).slice(2));retry=key;
+      try{await write('kb_respond',{decision:d.id,request_id:key,answer,outcome:['deferred','referred'].includes(val)?val:'answered',...(note?{note}:{})});}catch(err){error(err);}
+    };
+    if(review){box.append(node('p','Saved answer: '+d.response.answer+' · '+d.response.outcome),detail('Change this answer',body));}
+    else box.append(body);
+    main.append(box);
+  }
+  async function write(tool,args){
+    if(busy||!run)return;busy=true;
+    const id=run.id, revision=run.revision;
+    try{await call(tool,{run:id,expected_revision:revision,...args});dirty=false;retry=null;
+      if(run?.id===id){await refresh(true);note('Saved. Resume the workflow in chat for any new source checks.');}
+    }finally{busy=false;}
+  }
+  async function refresh(force=false){
+    if(!run || (busy&&!force))return;
+    const id=run.id,n=epoch;
+    try{
+      const result=await call('kb_get',{run:id});
+      if(n!==epoch||run?.id!==id)return;
+      if(result.revision<run.revision)return;
+      if(result.revision!==run.revision && dirty && !force){dirty=false;retry=null;display(result);note('The evidence changed. Review the updated question before answering.');return;}
+      if(force||result.revision!==run.revision){dirty=false;display(result);note('');}
+    }catch(e){if(n===epoch){run=null;epoch++;$('run').hidden=true;$('picker').hidden=false;$('start').textContent='Run unavailable. Reopen the panel to reconnect.';$('runs').replaceChildren();error(e);}}
+  }
+  $('refresh').onclick=()=>refresh(true);$('switch').onclick=()=>choose().catch(error);
+  window.addEventListener('message',e=>{
+    if(e.source!==parent||(origin&&e.origin!==origin))return;
+    const m=e.data;if(!m||m.jsonrpc!=='2.0')return;
+    if(pending.has(m.id)){
+      const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.timeout);
+      if(!origin && e.origin!=='null')origin=e.origin;
+      if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);return;
+    }
+    if(m.method==='ui/notifications/tool-result'){
+      try{const r=unpack(m.params);if(r.id){epoch++;dirty=false;display(r);}else if(r.runs)showPicker(r.runs);}catch(err){error(err);}
+    }
+  });
+  async function start(){
+    await send('ui/initialize',{appInfo:{name:'knowledge-builder',version:'1.2.1'},appCapabilities:{},protocolVersion:'2026-01-26'});
+    send('ui/notifications/initialized',{},true);
+    if(!run && !$('runs').children.length)await choose();
+  }
+  window.addEventListener('focus',()=>refresh());setInterval(()=>{if(!document.hidden)refresh();},30000);
+  start().catch(error);
+})();
+</script></body></html>

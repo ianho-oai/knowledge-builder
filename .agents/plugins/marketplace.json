@@ -1,0 +1,20 @@
+{
+  "interface": {
+    "displayName": "Knowledge Tools"
+  },
+  "name": "knowledge-tools",
+  "plugins": [
+    {
+      "category": "Productivity",
+      "name": "knowledge-builder",
+      "policy": {
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
+      },
+      "source": {
+        "path": "./plugins/knowledge-builder",
+        "source": "local"
+      }
+    }
+  ]
+}

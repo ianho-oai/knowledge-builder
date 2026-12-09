@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Cache-Control" content="no-store">
+<title>Team knowledge hub</title><style>
+:root{color-scheme:light;font:16px/1.55 system-ui,sans-serif;color:#202020;background:#fafafa}*{box-sizing:border-box}body{margin:0}header{background:#181818;color:white;padding:22px max(6vw,calc((100vw - 1060px)/2));font-size:15px}main{max-width:1120px;margin:auto;padding:42px 30px 70px}h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.04;letter-spacing:-.045em;margin:14px 0 22px}h2{font-size:1.4rem;line-height:1.22;margin:1.55em 0 .55em}h3{margin:.9em 0 .2em}p{max-width:80ch;white-space:pre-line}a{color:inherit;text-underline-offset:3px}a:hover{text-decoration-thickness:2px}input{font:inherit;border:1px solid #777;background:white;color:#111;width:100%;border-radius:8px;padding:13px 16px;margin-top:7px}label,dt{font-weight:620}a:focus-visible,input:focus-visible{outline:3px solid #555;outline-offset:3px}.muted,dd{color:#555}.list{padding:0;list-style:none;border-top:1px solid #ccc}.list li{padding:18px 0;border-bottom:1px solid #ccc}.list a{font-size:1.24rem;font-weight:610}.list p{margin:6px 0}.block{padding:14px 0;border-bottom:1px solid #ddd}.block p{margin:.3em 0}dl{display:grid;grid-template-columns:minmax(90px,140px) 1fr;gap:5px 12px;margin:.8em 0}dd{margin:0}.source{font-size:.94rem}.status{color:#555;font-size:.92rem}.nav{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}footer{border-top:1px solid #ccc;margin-top:36px;padding-top:16px}.status,.muted{overflow-wrap:anywhere}main{overflow-wrap:anywhere}button{font:inherit}
+</style></head><body><header><div class="nav"><strong>Knowledge Builder</strong><span id="state"></span></div></header>
+<main><div id="home"><h1 id="title"></h1><p class="status" id="audience"></p><label for="search">Search this knowledge hub</label><input type="search" id="search" placeholder="Search topics, answers and sources"><p id="count" role="status"></p><ul class="list" id="topics"></ul></div><article id="article" hidden></article><footer id="maintain"></footer></main>
+<script type="application/json" id="data">__KB_DATA__</script><script>
+'use strict';
+const hub=JSON.parse(document.getElementById('data').textContent), $=id=>document.getElementById(id);
+function el(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}
+function link(label,url){const a=el('a',label);a.href=url;return a}
+function terms(value){return value.normalize('NFKD').toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu)||[]}
+const stop=new Set('a an and are as at can could did do does for from how i in is it my of on or should that the their this to up was we were what when where which who will with would you your'.split(' '));
+function keywords(value) {
+ return [...new Set(terms(value).filter(word=>!stop.has(word)).map(word=>word.length>3?word.replace(/s$/,''):word))];
+}
+const docs=hub.topics.map(t=>({t,
+ name:new Set(keywords([t.title,t.question,...t.aliases].join(' '))),
+ body:new Set(keywords([...t.steps,...t.rules,...t.findings.flatMap(f=>[f.statement,f.limits,f.freshness]),...t.sources.map(s=>s.title)].join(' ')))
+}));
+function browse(){
+ const raw=$('search').value.trim();
+ const query=keywords(raw);
+ const minimum=raw?Math.max(1,Math.min(3,Math.ceil(query.length/2))):0;
+ const matches=docs.map(({t,name,body})=>{
+  const overlap=query.filter(word=>name.has(word)||body.has(word)).length;
+  const rank=query.reduce((score,word)=>score+(name.has(word)?4:0)+(body.has(word)?1:0),0);
+  return {t,rank,overlap};
+ }).filter(x=>x.overlap>=minimum).sort((a,b)=>b.rank-a.rank||b.overlap-a.overlap||a.t.title.localeCompare(b.t.title));
+ $('count').textContent=matches.length?matches.length+' topic'+(matches.length===1?'':'s'):'No matching topics. Try a shorter search or contact the owner below.';$('topics').replaceChildren();
+ for(const {t} of matches){const li=el('li','');li.append(link(t.title,'#'+t.id),el('p',t.findings[0].statement,'muted'));$('topics').append(li)}
+}
+function route(){
+ const id=location.hash.slice(1),t=hub.topics.find(x=>x.id===id),a=$('article');a.hidden=!id;$('home').hidden=!!id;
+ if(!id){browse();document.title=hub.title;return}a.replaceChildren(link('← All topics','#'));a.append(el('h1',t?t.title:'Topic unavailable'));
+ if(!t){a.append(el('p','This topic is no longer available at this address. Search the current hub for a replacement.'));return}
+ document.title=t.title+' · '+hub.title;if(t.title!==t.question)a.append(el('p',t.question));
+ for(const f of t.findings){const b=el('section','','block'),dl=el('dl','');b.append(el('p',f.statement));for(const [k,v] of [['Scope and limits',f.limits],['When to recheck',f.freshness],['Content owner',f.owner]])dl.append(el('dt',k),el('dd',v));b.append(dl);
+ for(const s of [...new Set(f.sources)]){const i=t.sources.findIndex(x=>x.id===s);if(i>=0){const ref=el('span',' ['+(i+1)+']','source');ref.title=t.sources[i].title;b.append(ref)}}a.append(b)}
+ const steps=[...new Set([...t.steps,...t.rules])];if(steps.length){const l=el('ol','');for(const s of steps)l.append(el('li',s));a.append(el('h2','How to check this answer'),l)}
+ const sources=el('ol','');for(const s of t.sources){const li=el('li','');li.append(s.url?link(s.title,s.url):el('span',s.title),el('span',' · '+s.version,'muted'));sources.append(li)}a.append(el('h2','Original sources'),sources);window.scrollTo(0,0);
+}
+$('title').textContent=hub.title;$('audience').textContent='For '+hub.audience+' · Owner: '+hub.owner;$('state').textContent=hub.preview?'Private preview':'Team knowledge hub';if(hub.partial)$('state').textContent+=' · Partial coverage';
+$('maintain').append(el('b','Suggest an update'),el('p','Send the topic link, the proposed correction and its original source to '+hub.owner+'.'));if(hub.contribute_url)$('maintain').append(link('Open the contribution channel',hub.contribute_url));$('maintain').append(el('p','Revision '+hub.revision.slice(0,12),'status'));
+$('search').addEventListener('input',browse);window.addEventListener('hashchange',route);route();
+</script></body></html>
