@@ -1,6 +1,6 @@
 {
   "name": "knowledge-builder",
-  "version": "1.2.1",
+  "version": "1.7.0",
   "description": "Build, verify and incrementally maintain a portable knowledge layer from connected sources.",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
@@ -10,13 +10,12 @@
     "shortDescription": "Build a portable knowledge layer and refresh it from connected sources.",
     "category": "Productivity",
     "capabilities": [
-      "Interactive",
       "Read",
       "Write"
     ],
     "defaultPrompt": [
-      "@knowledge-builder build a knowledge base from my connected sources.",
-      "@knowledge-builder show the run panel.",
+      "@knowledge-builder discover our connected sources and give me the report and raw knowledge files.",
+      "@knowledge-builder implement the recommended destination from my exported bundle.",
       "@knowledge-builder what changed since our last review?"
     ],
     "developerName": "Knowledge Builder",

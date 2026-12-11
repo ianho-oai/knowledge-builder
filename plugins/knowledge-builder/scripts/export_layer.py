@@ -17,7 +17,7 @@ from engine import execute
 TABLES = {
     "topics": ("id", "title", "question", "aliases", "lookup", "rules"),
     "sources": ("id", "title", "locator", "version", "observed"),
-    "findings": ("id", "topic", "text", "limits", "freshness", "source_ids"),
+    "findings": ("id", "topic", "text", "owner", "limits", "freshness", "source_ids"),
     "relationships": ("id", "question", "from_source", "to_source", "kind", "from_version", "to_version"),
 }
 
@@ -46,6 +46,23 @@ def write_database(path, layer):
             ])
 
 
+def write_bundle(staged, layer, markdown):
+    write(staged / "guide.md", markdown)
+    write(staged / "knowledge.json", encoded(layer) + "\n")
+    write_database(staged / "knowledge.sqlite3", layer)
+    topics = {topic["id"]: topic for topic in layer["topics"]}
+    rows = []
+    for finding in layer["findings"]:
+        topic = topics[finding["topic"]]
+        rows.append(encoded({"id": finding["id"], "topic": topic["id"],
+                             "text": "\n".join([topic["title"], finding["text"], finding["limits"]]),
+                             "aliases": topic["aliases"], "lookup": topic["lookup"],
+                             "source_ids": finding["source_ids"]}))
+    write(staged / "index-records.jsonl", "".join(row + "\n" for row in rows))
+    checksums = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in staged.iterdir()}
+    write(staged / "manifest.json", encoded({"revision": layer["revision"], "files": checksums}) + "\n")
+
+
 def export(run, root, candidate=None):
     args = {"run": run, **({"candidate": candidate} if candidate else {})}
     layer = execute("kb_data", args)
@@ -60,20 +77,7 @@ def export(run, root, candidate=None):
     with tempfile.TemporaryDirectory(prefix=".export-", dir=root) as scratch:
         staged = Path(scratch) / target.name
         staged.mkdir(mode=0o700)
-        write(staged / "guide.md", guide["markdown"])
-        write(staged / "knowledge.json", encoded(layer) + "\n")
-        write_database(staged / "knowledge.sqlite3", layer)
-        topics = {topic["id"]: topic for topic in layer["topics"]}
-        rows = []
-        for finding in layer["findings"]:
-            topic = topics[finding["topic"]]
-            rows.append(encoded({"id": finding["id"], "topic": topic["id"],
-                                 "text": "\n".join([topic["title"], finding["text"], finding["limits"]]),
-                                 "aliases": topic["aliases"], "lookup": topic["lookup"],
-                                 "source_ids": finding["source_ids"]}))
-        write(staged / "index-records.jsonl", "".join(row + "\n" for row in rows))
-        checksums = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in staged.iterdir()}
-        write(staged / "manifest.json", encoded({"revision": layer["revision"], "files": checksums}) + "\n")
+        write_bundle(staged, layer, guide["markdown"])
         staged.rename(target)
     return target
 

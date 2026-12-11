@@ -10,13 +10,12 @@ import zipfile
 ROOT=Path(__file__).resolve().parents[1]
 NAME="knowledge-builder"
 MARKET="knowledge-tools"
-SKILLS="knowledge workflow initialize preflight discover catalog design build verify publish answer refresh status changelog hosting".split()
-FILES=["assets/book.png","hub.py","maintenance.py","layer.py","scripts/export_layer.py","docs/maintenance.md","ui/hub.html","scripts/team_hub.py","docs/team-hubs.md",".codex-plugin/plugin.json",".mcp.json","README.md","contract.py","engine.py","server.py","ui/panel.html",
+SKILLS="knowledge workflow initialize preflight discover catalog design build verify publish answer refresh status changelog hosting implement".split()
+FILES=["scripts/query_stage.py","deployment.py","architecture.py","brief.py","handoff.py","scripts/export_handoff.py","scripts/implement.py","assets/book.png","hub.py","maintenance.py","layer.py","scripts/export_layer.py","docs/maintenance.md","ui/hub.html","scripts/team_hub.py","docs/team-hubs.md",".codex-plugin/plugin.json",".mcp.json","README.md","contract.py","engine.py","server.py",
        "scripts/reader.py","scripts/local_sources.py","scripts/export_pack.py","scripts/demo.py","scripts/search_index.py","docs/operations.md",
        "skills/knowledge/references/operations.md","skills/knowledge/references/adapters.md",
-       "skills/knowledge/references/decisions.md","skills/workflow/assets/decision-request.md",
-       "skills/workflow/assets/run-handoff.md","skills/verify/assets/reader-evaluation.md",
-       "skills/workflow/assets/progress-view.html"]
+       "skills/knowledge/references/decisions.md","skills/knowledge/references/updates.md","skills/workflow/assets/decision-request.md",
+       "skills/workflow/assets/run-handoff.md","skills/verify/assets/reader-evaluation.md"]
 FILES += [f"skills/{skill}/{name}" for skill in SKILLS for name in ("SKILL.md","agents/openai.yaml")]
 MARKET_FILE=".agents/plugins/marketplace.json"
 

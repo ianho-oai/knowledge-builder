@@ -12,3 +12,5 @@ Read the connector guidance in [Incremental maintenance](../../docs/maintenance.
 Send only confirmed source changes through kb_refresh_apply. Use partial for an incomplete run. Save its receipt with counts and gaps. Advance the committed cursor only when the scoped read finished and verification of material changes is complete. On stale revision, reread before retrying. Re-open exact prior sources when a cursor expires, and re-establish a complete bounded baseline before advancing. Unknown access, missing coverage and blocked writes need named next actions.
 
 Follow impacted questions and relationship endpoints. Re-catalog facts with changed sources, re-evaluate decisions and plans, and rebuild and reverify the exact candidate. Save a handoff through changelog. If an affected published destination exists, recheck its receipt and handle correction or withdrawal within the actual authorization. Use kb_hub_sync_plan to detect hand edits before updating an existing hub. This skill starts no schedule by itself.
+
+Use [Updates in Codex](../knowledge/references/updates.md) for the user-facing reply.

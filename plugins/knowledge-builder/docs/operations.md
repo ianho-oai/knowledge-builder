@@ -2,7 +2,7 @@
 
 ## Commands
 
-The same engine backs the panel, MCP tools and CLI. Run commands from the plugin directory. Use Python 3.9+ on a POSIX filesystem. Keep authoring data in a dedicated owner-only directory. Test runs can set `KB_HOME` to a disposable directory from `mktemp -d`.
+The same engine backs the MCP tools and CLI. Run commands from the plugin directory. Use Python 3.9+ on a POSIX filesystem. Keep authoring data in a dedicated owner-only directory. Test runs can set `KB_HOME` to a disposable directory from `mktemp -d`.
 
 ```sh
 python3 server.py describe
@@ -15,7 +15,7 @@ python3 scripts/reader.py ./private-review/CANDIDATE_HASH/pack.json "Who approve
 python3 scripts/export_pack.py RUN_ID ./approved-release
 ```
 
-`server.py describe` prints the full validated JSON schemas. A run-id file is an object containing a single `run` string. All run mutations except create require the current `expected_revision`. Re-read before retrying conflicts. Only opted-in human decision retries with the identical `request_id` and payload replay their original receipt. The work is transactional and persists across sessions. An answer in the panel updates state immediately. The next agent turn or active coordinator performs further searches.
+`server.py describe` prints the full validated JSON schemas. A run-id file is an object containing a single `run` string. All run mutations except create require the current `expected_revision`. Re-read before retrying conflicts. Only opted-in human decision retries with the identical `request_id` and payload replay their original receipt. The work is transactional and persists across sessions. A decision recorded from chat updates state immediately. The next agent turn or active coordinator performs further searches.
 
 The standalone local search helper reads text files inside one explicitly allowed root, skips links and hidden directories, returns bounded excerpts and reports a cursor. Supply the cursor with `--after`. Only record excerpts in a store approved for that content. Static full-text search is suitable for a cited source map; citations still need individual reads and a real permission check.
 
@@ -31,10 +31,10 @@ Before recording external delivery, open the native result as an intended reader
 
 Create cases before building, bind them to questions, and hold the expectations privately. A verifier with a fresh reader context executes the guide with the reader's identity, records actual result evidence and receipt, and calls `kb_verify`. The engine checks the contract and the reported results. Verifier names are attestations by the local operator. A separately authenticated reviewer or external policy gate is required when independent identity enforcement matters.
 
-After verification, the operator approves the exact revision in the panel (or runs `kb_approve_release` interactively with the expected revision, candidate and destination). The workflow consumes the approval ID when calling `kb_publish`. `kb_read` without a candidate reads only the active release. For rollback, choose a still-valid previously published revision, obtain a fresh approval, call `kb_rollback`, and read back the active release. A superseded or inaccessible source requires rebuilding and re-verifying.
+After verification, the operator approves the exact revision by running `kb_approve_release` interactively with the expected revision, candidate and destination. The workflow consumes the approval ID when calling `kb_publish`. `kb_read` without a candidate reads only the active release. For rollback, choose a still-valid previously published revision, obtain a fresh approval, call `kb_rollback`, and read back the active release. A superseded or inaccessible source requires rebuilding and re-verifying.
 
 ## Installed surface and data boundary
 
-Local stdio, customer-operated source tools, the private ledger and a file export are implemented. Search, pagination, object-type access, edits, publication and deletion on remote connectors depend on the host installation and are checked at runtime. If the customer prohibits private local persistence, perform the authorized session-only discovery and explain that durable panel/resume needs a permitted store. Graphs, enterprise indexes and scheduled refresh are optional customer infrastructure.
+Local stdio, customer-operated source tools, the private ledger and a file export are implemented. Search, pagination, object-type access, edits, publication and deletion on remote connectors depend on the host installation and are checked at runtime. If the customer prohibits private local persistence, perform the authorized session-only discovery and explain that durable handoff and resume needs a permitted store. Graphs, enterprise indexes and scheduled refresh are optional customer infrastructure.
 
 Schema version 1 is the first store format. Stop on an unknown schema. For backup stop this server and other writers and copy the private store directory with owner-only permissions. To use a new customer boundary set a new KB_HOME before starting the server. Remove or retire a store only under the customer's retention policy.

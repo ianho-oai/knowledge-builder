@@ -11,4 +11,12 @@ If search repeatedly misses necessary evidence or exceeds the agreed budget, com
 
 [Tool contracts and record conventions](../knowledge/references/operations.md)
 
+Explain one structural choice from the evidence. For example, if the same entity changes independently of its instructions, name its stable key, identify the owner of each fact, and explain how a source change reaches readers. If a pointer suffices, say which duplicate copy it avoids. Record a search that failed, the pivot that worked, and how that changed the design.
+
 For collective use, choose the reader destination as well as the retrieval method. Compare an existing searchable Space or wiki with a restricted static site. Define separate topics for distinct reader tasks, with a short topic title and the aliases a teammate would actually search. [Team hubs](../../docs/team-hubs.md)
+
+Use [Updates in Codex](../knowledge/references/updates.md) for the user-facing reply.
+
+For a measured placement need, set the optional plan field placement with target (wiki, database, search or source) and the specific evidence in reason. Examples include owner-maintained prose, a required multi-table join, recurring search misses, or rapidly changing restricted originals. Recommendations do not imply access or authorization.
+
+Record the source IDs that each plan actually depends on in its optional sources field. After a withdrawal, revise instructions using the remaining readable originals. Older plans without source IDs need a scoped replacement if any evidence for their topic becomes unavailable.

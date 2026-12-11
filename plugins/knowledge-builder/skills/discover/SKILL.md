@@ -18,3 +18,9 @@ Repeat from the saved frontier. Stop when acceptance criteria are met, open lead
 Start with the team's task and known owner, then map likely original systems and identify which records are authoritative for each part. Open at least one scoped original per claimed path. Follow original links, backlinks, moved-page notices, revision references, dates, owners and contrary examples when they could change the conclusion. Record stable IDs, audience and versions with kb_sources. Use kb_relationships for versioned links_to, supersedes, corroborates, conflicts_with and depends_on edges, with a short original-evidence reference and affected question. A conflict does not imply equivalence or a new authority.
 
 Before designing the layer, summarize what native lookup already answers, where a multi-source path is needed, what was excluded and why, and which open question could change the representation. Distinguish source coverage and confidence from presentation choices. Preserve unresolved links as leads rather than guessed relationships.
+
+Use [Updates in Codex](../knowledge/references/updates.md) for the user-facing reply.
+
+Record the connector inventory within the agreed scope, including relevant unavailable, partially readable or untested connectors and why. Record direct-search outcomes, followed references, conflicts, source authority, actual coverage boundaries and stopping reasons. Use kb_checkpoint for discoveries that explain a change of direction. These records drive the process report.
+
+For a follow-up that cannot change the scoped answer, set blocking to false on its lead and record the limitation. Keep a lead blocking when the missing evidence could change the answer.

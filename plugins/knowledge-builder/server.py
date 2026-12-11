@@ -10,8 +10,6 @@ sys.path.insert(0, str(ROOT))
 from contract import TOOLS
 from engine import execute
 
-URI = "ui://knowledge-builder/run-panel.html"
-MIME = "text/html;profile=mcp-app"
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -20,13 +18,8 @@ def descriptors():
     for name, (description, schema, readonly, app_only) in TOOLS.items():
         t = {"name":name, "description":description, "inputSchema":schema,
              "annotations":{"readOnlyHint":readonly, "openWorldHint":False}}
-        if name == "kb_panel":
-            t.update(title="Knowledge Builder", _meta={"ui":{"resourceUri":URI,"visibility":["model","app"]},
-                      "openai/ui":{"entrypoints":[{"type":"thread"}]}})
-        elif app_only:
-            t["_meta"] = {"ui":{"visibility":["app"]}}
-        elif name in ("kb_runs","kb_get","kb_hub","kb_respond","kb_read","kb_history","kb_diff"):
-            t["_meta"] = {"ui":{"visibility":["app","model"]}}
+        if app_only:
+            continue  # Operator approval is available only through the local CLI.
         tools.append(t)
     return tools
 
@@ -35,22 +28,19 @@ def dispatch(method, p):
     if method == "initialize":
         version = p.get("protocolVersion")
         return {"protocolVersion":version if version in VERSIONS else VERSIONS[0],
-                "capabilities":{"tools":{},"resources":{}},
+                "capabilities":{"tools":{}},
                 "serverInfo":{"name":"knowledge-builder","version":json.loads((ROOT/".codex-plugin/plugin.json").read_text())["version"]}}
     if method == "ping":
         return {}
     if method == "tools/list":
         return {"tools":descriptors()}
     if method == "resources/list":
-        return {"resources":[{"uri":URI,"name":"Knowledge Builder","mimeType":MIME}]}
+        return {"resources":[]}
     if method == "resources/templates/list":
         return {"resourceTemplates":[]}
-    if method == "resources/read":
-        if p.get("uri") != URI:
-            raise ValueError("Unknown resource.")
-        return {"contents":[{"uri":URI,"mimeType":MIME,"text":(ROOT/"ui"/"panel.html").read_text(),
-                              "_meta":{"ui":{"prefersBorder":False}}}]}
     if method == "tools/call":
+        if p.get("name") in TOOLS and TOOLS[p["name"]][3]:
+            raise ValueError("Operator-only command. Use the local CLI.")
         try:
             data = execute(p.get("name",""),p.get("arguments",{}))
             return {"content":[{"type":"text","text":json.dumps(data,ensure_ascii=False)}],

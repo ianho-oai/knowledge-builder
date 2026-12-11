@@ -60,6 +60,29 @@ class Workflows(unittest.TestCase):
         self.answer("definition","Configured and recently active","a5")
         self.assertIsNone(self.get()["decisions"][1]["response"])
 
+    def test_progress_distinguishes_required_input_and_completed_drafts(self):
+        self.create("payments")
+        start = self.get()
+        self.assertEqual(start["progress"]["actor"], "owner")
+        self.assertEqual(start["progress"]["decision"], "definition")
+        decision = start["decisions"][0]
+        fields = {key: value for key, value in decision.items() if key not in ("response", "waiting")}
+        self.save("decisions", items=[{**fields, "owner": start["owner"]}])
+        self.assertEqual(self.get()["progress"]["label"], "Needs your input")
+        self.answer("definition", "Configured integrations", "input")
+        self.assertEqual(self.get()["progress"]["actor"], "codex")
+        self.create("travel")
+        self.save("questions", items=[{"id": "later", "question": "Where else will this be used?",
+                  "criterion": "Optional placement.", "required": False}])
+        self.save("decisions", items=[{"id": "optional", "question_id": "later", "owner": self.get()["owner"],
+                  "prompt": "Should the draft go elsewhere?", "reason": "Placement can wait.",
+                  "waiting_on": "Placement preference.", "choices": [{"label": "Local", "effect": "Leave it local."}]}])
+        self.save("build")
+        result = self.get()
+        self.assertEqual(result["progress"], {"label": "Draft ready", "actor": None, "action": None, "decision": None})
+        self.assertEqual(result["stage"], "Verify")
+        self.assertTrue(result["decisions"][0]["waiting"])
+
     def test_native_file_search_coverage(self):
         root=self.base/"source"
         root.mkdir()

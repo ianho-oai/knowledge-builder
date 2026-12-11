@@ -1,0 +1,3 @@
+interface:
+  display_name: "Implement a knowledge bundle"
+  short_description: "Use a portable export to implement the selected wiki, database or search destination."

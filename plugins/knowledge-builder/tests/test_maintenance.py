@@ -38,6 +38,33 @@ class Maintenance(unittest.TestCase):
         return self.save("kb_refresh_apply", stream="wiki", binding="primary-read", scope="Example pages", coverage=coverage,
                          receipt="Synthetic scoped reader receipt", sources=sources, **extra)
 
+    def test_withdrawal_hides_legacy_lookup_and_retains_independent_route(self):
+        second = {**self.source, "id":"other", "title":"Office help", "native_id":"office-help", "locator":"example/office-help"}
+        self.save("kb_sources",items=[second])
+        self.save("kb_questions",items=[{"id":"help","question":"Where can I get help?","criterion":"Help page","required":True}])
+        def finding(key,question):
+            return {"id":key,"question":question,"statement":"Use the help page.","limits":"Office only.",
+                    "sources":["other"],"owner":"Owner","state":"reviewed","freshness":"On use."}
+        self.save("kb_findings",items=[finding("spare","travel"),finding("office","help")])
+        plan={"id":"help-plan","question":"help","method":"pointer","instructions":"Open the office help page.",
+              "reason":"Direct source.","owner":"Owner","audience":self.run["audience"]}
+        self.save("kb_plans",items=[plan])
+        self.save("kb_build")
+        self.scan("partial",[{**self.source,"state":"revoked"}])
+        self.save("kb_build")
+        draft=execute("kb_handoff",self.args)
+        self.assertEqual(draft["layer"]["remaining_required"],["travel"])
+        self.assertEqual([t["id"] for t in draft["layer"]["topics"]],["help"])
+        self.assertNotIn("domestic rail",draft["guide"].lower())
+        self.assertIn("Partial coverage",draft["summary"])
+        self.assertIn("Partial coverage",draft["report"])
+        self.save("kb_plans",items=[{**plan,"question":"travel","id":"procedure","instructions":"Ask the help desk.","sources":["other"]}])
+        self.save("kb_build")
+        revised=execute("kb_handoff",self.args)
+        self.assertEqual(revised["layer"]["remaining_required"],[])
+        self.assertIn("Ask the help desk.",revised["guide"])
+        self.assertNotIn("domestic rail",revised["guide"].lower())
+
     def test_partial_then_replay_and_withdraw(self):
         key = self.save("kb_build")["candidate"]
         self.scan("complete", [{**self.source, "observed": "Later"}], cursor="t1", checkpoint_type="watermark")

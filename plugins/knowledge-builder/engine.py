@@ -110,6 +110,28 @@ def usable(run, finding):
     return finding["state"] == "reviewed" and all(source_allowed(run,key) for key in finding["sources"])
 
 
+def plan_readable(run, plan):
+    # Older plans lack explicit dependencies. Treat the topic's evidence as their scope.
+    keys = plan.get("sources")
+    if keys is None:
+        question = plan["question"]
+        keys = {s for f in run["findings"].values() if f["question"] == question for s in f["sources"]}
+        for rel in run["relationships"].values():
+            if rel["question"] == question:
+                keys.update((rel["from_source"], rel["to_source"]))
+        for decision in run["decisions"].values():
+            if decision["question_id"] == question:
+                keys.update(decision.get("sources", []))
+        unavailable = {s for s in keys if not source_allowed(run,s)}
+        if not unavailable:
+            return True
+        if any(run["sources"][s]["audience"] == run["audience"] for s in unavailable):
+            return False
+        return not any(unavailable.intersection(section["sources"]) for pack in run["packs"].values()
+                       for section in pack["sections"] if section["id"] == question)
+    return all(source_allowed(run, key) for key in keys)
+
+
 def questions_status(run):
     result = []
     active = active_decisions(run)
@@ -117,13 +139,13 @@ def questions_status(run):
         q = question["id"]
         evidence = [row for row in run["findings"].values() if row["question"] == q]
         pending = [row for row in active if row["question_id"] == q and waits(run,row)]
-        leads = sorted((row for row in run["leads"].values() if row["question"] == q and row["state"] == "open"),
+        leads = sorted((row for row in run["leads"].values() if row["question"] == q and row["state"] == "open" and row.get("blocking",True)),
                        key=lambda row: (row["priority"], row["id"]))
-        plans = [row for row in run["plans"].values() if row["question"] == q and row["audience"] == run["audience"]]
+        plans = [row for row in run["plans"].values() if row["question"] == q and row["audience"] == run["audience"] and plan_readable(run,row)]
         rulings = [d for d in active if d["question_id"]==q and not waits(run,d) and not public_rule(run,d)]
         uncovered = [d for d in rulings if not any(run.get("plan_inputs",{}).get(p["id"],{}).get(d["id"])==
                      digest(run["answers"][d["id"]]) for p in plans if p["method"]!="proposed_index")]
-        has_gap = any(l["question"] == q and l["state"] == "blocked" for l in run["leads"].values())
+        has_gap = any(l["question"] == q and l["state"] == "blocked" and l.get("blocking",True) for l in run["leads"].values())
         if leads:
             status, action = "discover", "Check " + leads[0]["location"] + ". " + leads[0]["reason"]
         elif pending:
@@ -182,9 +204,10 @@ def make_pack(run):
         decisions = [d for d in active_decisions(run) if d["question_id"]==q["id"]]
         source_ids = {key for f in findings for key in f["sources"]}
         source_ids.update(key for d in decisions for key in d.get("sources",[]) if source_allowed(run,key))
-        sources = {key: run["sources"][key] for key in source_ids}
         methods = sorted((p for p in run["plans"].values() if p["question"] == q["id"] and
-                          p["audience"] == run["audience"] and p["method"] != "proposed_index"), key=lambda p: p["id"])
+                          p["audience"] == run["audience"] and p["method"] != "proposed_index" and plan_readable(run,p)), key=lambda p: p["id"])
+        source_ids.update(key for method in methods for key in method.get("sources", []))
+        sources = {key: run["sources"][key] for key in source_ids}
         sections.append({"id": q["id"], "question": q["question"], "criterion": q["criterion"],
                          **{k:q[k] for k in ("topic","aliases") if k in q},
                          "findings": findings, "sources": sources, "methods": [
@@ -239,6 +262,54 @@ def redactions(run):
     return hidden, bindings, questions
 
 
+def progress_summary(run, questions, decisions, *, stage, hidden, report):
+    """Summarize what the reader can do with this run and who acts next."""
+    def summary(label, actor=None, action=None, decision=None):
+        return {"label": label, "actor": actor, "action": action, "decision": decision}
+
+    if hidden:
+        return summary("Source access needs a check", "codex", "Recheck access before using the draft.")
+    required = {q["id"]: q["status"] for q in questions if q["required"]}
+    for decision in decisions:
+        if not decision["waiting"] or required.get(decision["question_id"]) != "needs_input":
+            continue
+        response = decision.get("response") or {}
+        if response.get("outcome") == "referred":
+            return summary("Waiting on another owner", "owner", "Record their answer when it arrives.", decision["id"])
+        if response:
+            return summary("Decision paused", "owner", "Reopen the decision when you have an answer.", decision["id"])
+        operator_owns = decision["owner"].casefold() == run["owner"].casefold()
+        if operator_owns:
+            return summary("Needs your input", "you", "Answer to continue this topic.", decision["id"])
+        return summary("Waiting on " + decision["owner"], "owner", "Record their answer to continue.", decision["id"])
+
+    if run["released"] and run["candidate"] in (None, run["released"]):
+        released = run["released"]
+        delivered = any(item["status"] == "delivered" and item["candidate"] == released
+                        for item in run.get("deliveries", {}).values())
+        return summary("Delivered" if delivered else "Published locally")
+    if "blocked" in required.values():
+        return summary("Blocked", "codex", "Resolve the source or lookup gap.")
+    if run["candidate"]:
+        if run["goal"] == "draft":
+            if any(status != "ready" for status in required.values()):
+                return summary("Partial draft ready", "codex", "Check the remaining required topics.")
+            return summary("Draft ready")
+        if run["candidate"] in run["verified"]:
+            if run.get("approvals", {}).get(run["candidate"]):
+                return summary("Release approved", "codex", "Continue the approved release in chat.")
+            return summary("Approval needed", "you", "Review the audience and destination before releasing.")
+        if report:
+            return summary("Verification incomplete", "codex", "Review the missed checks and retest.")
+        return summary("Ready for verification", "codex", "Check the draft against the reader questions.")
+    if stage == "Source map":
+        open_lead = any(lead["state"] == "open" for lead in run["leads"].values())
+        return summary("Checking sources", "codex", "Check the remaining leads.") if open_lead else summary("Source map ready")
+    if stage == "Draft":
+        return summary("Ready to build", "codex", "Build the draft from the ready topics.")
+    return summary("Checking sources", "codex", "Open the originals and check access.")
+
+
 def snapshot(run):
     questions = questions_status(run)
     pending = [{**d,"response":run["answers"].get(d["id"]),"waiting":waits(run,d)} for d in active_decisions(run)]
@@ -269,10 +340,12 @@ def snapshot(run):
     if hidden:
         action = "Recheck source access before using affected findings."
     visible_questions = [q for q in questions if q["id"] not in hidden_questions]
+    visible_decisions = [d for d in pending if d["question_id"] not in hidden_questions]
+    progress = progress_summary(run, visible_questions, visible_decisions, stage=stage, hidden=hidden, report=report)
     return {k:run[k] for k in ("id","title","tenant","audience","owner","scope","destination","goal",
             "revision","updated","candidate","released")} | {
-        "stage":stage,"next":action,"questions":visible_questions,
-        "decisions":[d for d in pending if d["question_id"] not in hidden_questions],"source_map":source_map,
+        "stage":stage,"next":action,"progress":progress,"questions":visible_questions,
+        "decisions":visible_decisions,"source_map":source_map,
         "findings":sorted((f for f in run["findings"].values() if f["question"] not in hidden_questions),
                           key=lambda f:run.get("finding_order",{}).get(f["id"],0)),
         "plans":[p for p in run["plans"].values() if p["question"] not in hidden_questions],
@@ -289,13 +362,17 @@ def snapshot(run):
         "relationships":[row for row in run["relationships"].values()
                          if row["question"] not in hidden_questions],
         "checkpoint":journal(run, hidden)["latest"],
-        "candidate_text":reader_text(run["packs"][run["candidate"]]) if run["candidate"] else None}
+        "candidate_text":reader_text(run["packs"][run["candidate"]]) if run["candidate"] and
+            all(plan_readable(run,m) for s in run["packs"][run["candidate"]]["sections"] for m in s["methods"]) else None}
 
 
 def valid_pack(run, key):
     require(key in run["packs"], "Unknown candidate.")
     require(key not in run["invalid"], "This revision was superseded or withdrawn; rebuild from current evidence.")
-    return run["packs"][key]
+    pack = run["packs"][key]
+    require(all(plan_readable(run, method) for section in pack["sections"] for method in section["methods"]),
+            "A lookup instruction depends on unavailable evidence. Revise the plan and rebuild.")
+    return pack
 
 
 def record(run, group, items):
@@ -381,6 +458,12 @@ def mutate(run, tool, a):
     group = tool.removeprefix("kb_")
     if tool == "kb_refresh_apply":
         return refresh(run, a, record)
+    if tool == "kb_self_test":
+        valid_pack(run, a["candidate"])
+        receipt = {k:a[k] for k in ("test_id","query","outcome","observation","artifact")}
+        tests = run.setdefault("self_tests",{}).setdefault(a["candidate"],{})
+        tests[a["test_id"]] = receipt
+        return {"self_test":receipt}
     if tool == "kb_checkpoint":
         rev = run["revision"] + 1
         entry = {k: v for k, v in a.items() if k not in ("run", "expected_revision")}
@@ -463,7 +546,7 @@ def mutate(run, tool, a):
         valid_pack(run,key)
         require(run["goal"]=="release" and key in run["verified"],"An authorized release run and verified candidate are required.")
         approval = run.get("approvals",{}).get(key)
-        require(approval and a["authorization"]==approval["id"],"A local operator must approve this exact release from the panel or CLI.")
+        require(approval and a["authorization"]==approval["id"],"A local operator must approve this exact release using the operator CLI.")
         if tool == "kb_publish":
             require(key==run["candidate"],"Select the current candidate.")
         else:
@@ -502,7 +585,7 @@ def execute(tool, args):
         return seed(args["scenario"])
     with database() as db:
         db.execute("BEGIN" if TOOLS[tool][2] else "BEGIN IMMEDIATE")
-        if tool in ("kb_runs","kb_panel") and not args.get("run"):
+        if tool == "kb_runs":
             rows = [json.loads(row[0]) for row in db.execute("SELECT data FROM runs ORDER BY rowid DESC")]
             return {"runs":[{k:r[k] for k in ("id","title","tenant","revision","updated")} for r in rows]}
         if tool == "kb_create":
@@ -525,8 +608,42 @@ def execute(tool, args):
                 return {"run": run["id"], "revision": run["revision"], "streams": refresh_state(run, hidden),
                         "sources": [s for s in run["sources"].values() if s["id"] not in hidden]}
             return journal(run, hidden)
-        if tool in ("kb_get","kb_panel"):
+        if tool == "kb_get":
             return snapshot(run)
+        if tool == "kb_handoff":
+            from architecture import figure, insert_figure
+            from handoff import recommend, report
+            from brief import default_brief, render
+            key = run["candidate"] or run["released"]
+            view = snapshot(run)
+            if key:
+                pack = valid_pack(run,key)
+                layer, guide = portable(run,key,pack), reader_text(pack)
+            else:
+                layer = {"schema":1,"revision":f"discovery-{run['revision']}","title":run["title"],
+                         "audience":run["audience"],"verification":"unverified","published":False,
+                         "topics":[],"sources":[],"findings":[],"relationships":[],
+                         "remaining_required":[q["id"] for q in view["questions"] if q["required"]]}
+                guide = "No reader-ready topics in this revision. See the discovery report.\n"
+            connectors = {}
+            for c in run["capabilities"].values():
+                connectors.setdefault(c["provider"],set()).add(c["operation"]+" "+c["result"])
+            from deployment import deployment_note, link_plan
+            plan = args.get("deployment")
+            placement = recommend(view, layer)
+            svg, caption = figure(layer, plan["options"][0]["name"] if plan else placement[0])
+            detail = report(view, layer, connectors, journal(run, redactions(run)[0]))
+            if key and not redactions(run)[0]:
+                tests = run.get("self_tests",{}).get(key,{}).values()
+                if tests:
+                    detail += "\n## Operator staging checks\n\n" + "\n".join(
+                        f"- **{t['outcome']}** · {t['query']} — {t['observation']} ({t['artifact']})" for t in tests
+                    ) + "\n"
+            short = render(default_brief(view, layer, connectors, placement), layer)
+            return {"run":run["id"],"revision":run["revision"],"report":link_plan(insert_figure(detail, caption),plan,False),
+                    "summary":link_plan(insert_figure(short, caption),plan,True), "architecture_svg":svg, "coverage":view["source_map"]["coverage"],
+                    "deployment":plan,"deployment_notes":deployment_note(layer,view["source_map"]["coverage"],plan),
+                    "layer":layer,"guide":guide}
         if tool == "kb_history":
             if redactions(run)[0]:
                 return {"events":[{k:e[k] for k in ("action","at","revision")} for e in run["events"]],
@@ -539,7 +656,21 @@ def execute(tool, args):
             pack = valid_pack(run,key)
             if tool in ("kb_data", "kb_host_options"):
                 layer = portable(run, key, pack)
-                return layer if tool == "kb_data" else hosting_options(layer, snapshot(run)["source_map"]["coverage"], run["goal"], run["destination"])
+                if tool == "kb_data":
+                    return layer
+                from handoff import recommend
+                view = snapshot(run)
+                options = hosting_options(layer, view["source_map"]["coverage"], run["goal"], run["destination"])
+                choice, reason = recommend(view, layer)
+                if args.get("deployment"):
+                    from deployment import validate_plan
+                    validate_plan(args["deployment"])
+                    comparison = args["deployment"]["options"]
+                    options["comparison"] = comparison
+                    options["environment"] = args["deployment"]["environment"]
+                    choice, reason = comparison[0]["name"], comparison[0]["fit"]
+                options["reader_destination"] = {"recommendation":choice,"reason":reason}
+                return options
             if tool != "kb_read":
                 hub = reader_hub(run,key,pack,"candidate" in args)
                 if tool == "kb_hub_sync_plan":

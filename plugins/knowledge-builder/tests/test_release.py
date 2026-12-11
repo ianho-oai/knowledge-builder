@@ -19,7 +19,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = {
     "knowledge", "workflow", "initialize", "preflight", "discover", "catalog",
-    "design", "build", "verify", "publish", "answer", "refresh", "status", "changelog", "hosting",
+    "design", "build", "verify", "publish", "answer", "refresh", "status", "changelog", "hosting", "implement",
 }
 
 
@@ -111,7 +111,7 @@ class ReleaseContract(unittest.TestCase):
             package = installed[0].parent.parent
             installed_skills = {path.parent.name for path in (package / "skills").glob("*/SKILL.md")}
             self.assertTrue(STAGES <= installed_skills)
-            self.check_panel(package)
+            self.check_tools(package)
             self.check_host_skills(base, env)
 
     def check_host_skills(self, cwd, env):
@@ -153,7 +153,7 @@ class ReleaseContract(unittest.TestCase):
                 servers = results["mcpServerStatus/list"]["data"]
                 registrations = [server["tools"] for server in servers if server["name"] == "knowledge-builder"]
                 self.assertEqual(len(registrations), 1)
-                for tool in ("kb_panel", "kb_refresh_state", "kb_refresh_apply", "kb_checkpoint",
+                for tool in ("kb_handoff", "kb_refresh_state", "kb_refresh_apply", "kb_checkpoint",
                              "kb_journal", "kb_relationships", "kb_data", "kb_host_options"):
                     self.assertTrue(any(name.endswith(tool) for name in registrations[0]),
                                     f"Codex must discover {tool} from the installed package")
@@ -191,7 +191,7 @@ class ReleaseContract(unittest.TestCase):
                 self.assertTrue(any(f.endswith(".codex-plugin/plugin.json") for f in files))
                 self.assertTrue(any(f.endswith(".mcp.json") for f in files))
                 self.assertTrue(any(f.endswith("server.py") for f in files))
-                self.assertTrue(any(f.endswith("ui/panel.html") for f in files))
+                self.assertFalse(any(f.endswith("ui/panel.html") for f in files))
                 self.assertTrue(any(f.endswith("marketplace.json") for f in files))
             with ZipFile(archives[0], "a") as bundle:
                 bundle.writestr("unexpected/customer-run.json", "{}")
@@ -259,38 +259,18 @@ class ReleaseContract(unittest.TestCase):
             results.append(by_id[identifier]["result"])
         return results
 
-    def test_registered_panel_can_open_empty_and_serve_its_resource(self):
-        self.check_panel(ROOT)
+    def test_output_tools_have_no_widget_registration(self):
+        self.check_tools(ROOT)
 
-    def check_panel(self, package):
-        handshake, listing = self.rpc([("tools/list", {})], package)
-        self.assertIn("tools", handshake["capabilities"])
-        self.assertIn("resources", handshake["capabilities"])
-        names = [tool["name"] for tool in listing["tools"]]
-        self.assertEqual(len(names), len(set(names)))
-        panels = []
-        for tool in listing["tools"]:
-            metadata = tool.get("_meta", {})
-            entrypoints = metadata.get("openai/ui", {}).get("entrypoints", [])
-            if {"type": "thread"} in entrypoints:
-                panels.append(tool)
-        self.assertEqual(len(panels), 1)
-        tool = panels[0]
-        self.assertFalse(tool["inputSchema"].get("required"))
-        uri = tool["_meta"]["ui"]["resourceUri"]
-        self.assertTrue(uri.startswith("ui://"))
-        _, result, resource = self.rpc([
-            ("tools/call", {"name": tool["name"], "arguments": {}}),
-            ("resources/read", {"uri": uri}),
-        ], package)
-        self.assertFalse(result.get("isError"), result)
-        record, = resource["contents"]
-        self.assertEqual(record["uri"], uri)
-        self.assertEqual(record["mimeType"].replace(" ", ""), "text/html;profile=mcp-app")
-        html = record["text"]
-        self.assertIn("<script", html)
-        self.assertIn("Knowledge Builder", html)
-        self.assertNotIn(str(Path.home()), html)
+    def check_tools(self, package):
+        handshake, listing, resources = self.rpc([("tools/list", {}), ("resources/list", {})], package)
+        names = {tool["name"] for tool in listing["tools"]}
+        self.assertIn("kb_handoff",names)
+        self.assertNotIn("kb_panel",names)
+        self.assertNotIn("kb_approve_release",names)
+        self.assertFalse(any("_meta" in tool for tool in listing["tools"]))
+        self.assertEqual(resources, {"resources":[]})
+        self.assertNotIn("resources",handshake["capabilities"])
 
 
 if __name__ == "__main__":

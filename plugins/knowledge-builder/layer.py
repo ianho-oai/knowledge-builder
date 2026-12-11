@@ -10,7 +10,7 @@ def portable(run, revision, pack):
                         ("id", "title", "locator", "version", "observed")}
                         for key, value in section["sources"].items()})
         findings.extend({"id": row["id"], "topic": section["id"], "text": row["statement"],
-                         "limits": row["limits"], "freshness": row["freshness"],
+                         "owner": row["owner"], "limits": row["limits"], "freshness": row["freshness"],
                          "source_ids": row["sources"]} for row in section["findings"])
         topics.append({"id": section["id"], "title": section.get("topic", section["question"]),
                        "question": section["question"], "aliases": section.get("aliases", []),
@@ -52,5 +52,6 @@ def hosting_options(layer, capabilities, goal, destination):
     return {"topics": size, "sources": sources, "recorded_destination": destination,
             "suggested_start": "local" if size <= 30 and sources <= 100 else "native",
             "options": options, "observed_destination_writes": verified_writes,
+            "sizing_basis": "The suggested start estimates local staging size. Confirm shared deployment against the recorded environment and reader tasks.",
             "access_check": "Confirm each intended reader's access to the original sources at the chosen destination.",
             "next": next_action}

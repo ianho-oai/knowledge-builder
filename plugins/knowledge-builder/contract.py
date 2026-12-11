@@ -42,7 +42,7 @@ def check(schema, value, path="arguments"):
         for item in value:
             check(schema["items"], item, path)
     elif kind == "string":
-        if not value.strip() or len(value) > 16000:
+        if not value.strip() or len(value) > schema.get("maxLength", 16000):
             raise ValueError(f"{path}: supply concise, nonempty text")
         if "enum" in schema and value not in schema["enum"]:
             raise ValueError(f"{path}: choose from {schema['enum']}")
@@ -52,10 +52,22 @@ def check(schema, value, path="arguments"):
         raise ValueError(f"{path}: value too small")
 
 
+def rows(item, low, high):
+    return {**array(item, low), "maxItems": high}
+
+LINE = {**TEXT, "maxLength": 350}
+ENV = obj({"surface":LINE, "status":one("observed","documented","unknown","blocked"), "evidence":LINE})
+OPTION = obj({"name":LINE, "kind":one("source","wiki","database","search","local"),
+              "fit":LINE, "tradeoff":LINE, "requires":LINE})
+DEPLOYMENT = obj({"environment":rows(ENV,1,12), "structure":rows(LINE,1,3), "options":rows(OPTION,1,3),
+              "steps":rows(LINE,1,5), "checks":rows(LINE,1,4),
+              "skills":rows(LINE,0,20), "tools":rows(LINE,0,24), "artifacts":rows(LINE,0,16)})
+
+
 CAPABILITY = obj({"id": ID, "provider": TEXT, "boundary": TEXT, "object_type": TEXT,
                   "operation": TEXT, "result": one("available","denied","partial","unknown"), "observation": TEXT})
 LEAD = obj({"id": ID, "question": ID, "location": TEXT, "reason": TEXT,
-            "state": one("open","inspected","blocked","excluded"), "priority": REV}, {"cursor": TEXT})
+            "state": one("open","inspected","blocked","excluded"), "priority": REV}, {"cursor": TEXT, "blocking":{"type":"boolean"}})
 SOURCE = obj({"id": ID,"binding": ID,"native_id": TEXT,"title": TEXT,"locator": TEXT,
               "version": TEXT,"observed": TEXT,"state": one("current","changed","revoked","deleted","unknown"),
               "audience": TEXT})
@@ -63,7 +75,7 @@ FINDING = obj({"id": ID,"question": ID,"statement": TEXT,"limits": TEXT,"sources
                "owner": TEXT,"state": one("observed","reviewed","disputed"),"freshness": TEXT})
 QUESTION = obj({"id": ID,"question": TEXT,"criterion": TEXT,"required": {"type":"boolean"}}, {"topic":TEXT,"aliases":array(TEXT)})
 PLAN = obj({"id": ID,"question": ID,"method": one("pointer","federated","curated","existing_index","proposed_index"),
-            "reason": TEXT,"instructions": TEXT,"owner": TEXT,"audience": TEXT},{"decisions":array(ID)})
+            "reason": TEXT,"instructions": TEXT,"owner": TEXT,"audience": TEXT},{"sources":array(ID,1),"decisions":array(ID), "placement":obj({"target":one("wiki","database","search","source"),"reason":TEXT})})
 CHOICE = obj({"label": TEXT,"effect": TEXT},{"action":one("continue","hold"),"reader_instruction":TEXT})
 DECISION = obj({"id": ID,"question_id": ID,"prompt": TEXT,"reason": TEXT,"owner": TEXT,
                 "choices": array(CHOICE,1),"waiting_on": TEXT},
@@ -95,7 +107,6 @@ tool("kb_create","Start a customer-bound run in the private local store.",obj({
     "destination":TEXT,"goal":one("map","draft","release"),"questions":array(QUESTION,1)}, {"contribute_url":TEXT}))
 tool("kb_runs","List runs accessible to this local operating-system account.",obj(),True)
 tool("kb_demo","Create a fictional example only when the user requests a demo.",obj({"scenario":one("payments","travel")}))
-tool("kb_panel","Open the Knowledge Builder conversation panel.",obj(optional=RUN),True)
 tool("kb_get","Read the run, decisions, artifacts and next eligible work.",obj(RUN),True)
 for group, schema in RECORDS.items():
     tool("kb_"+group, "Save "+group+" records. Merge by stable ID in the bound run.",
@@ -104,6 +115,9 @@ tool("kb_respond","Record the human's exact decision. Re-read the run after a st
      obj({**WRITE,"decision":ID,"answer":TEXT,"outcome":one("answered","deferred","referred"),"request_id":ID},
          {"note":TEXT}))
 tool("kb_build","Build a versioned candidate reader pack from ready questions.",obj(WRITE))
+tool("kb_self_test","Attach a local staging receipt to an exact candidate. Independent verification is separate.",
+     obj({**WRITE,"candidate":ID,"test_id":ID,"query":LINE,"outcome":one("pass","fail","abstained"),
+          "observation":LINE,"artifact":LINE}))
 tool("kb_verify","Record an independent reader evaluation of the exact candidate.",
      obj({**WRITE,"candidate":ID,"reviewer":TEXT,"runtime":TEXT,"receipt":TEXT,"results":array(RESULT,1)}))
 tool("kb_publish","Promote the verified candidate in the private local store after explicit approval.",
@@ -139,4 +153,6 @@ tool("kb_checkpoint","Save a durable operator decision, change, blocker or hando
 tool("kb_data","Read the reviewed portable data layer for an exact candidate or the active release.",
      obj(RUN,{"candidate":ID}),True)
 tool("kb_host_options","Recommend hosting from the actual data layer and observed capabilities.",
-     obj(RUN,{"candidate":ID}),True)
+     obj(RUN,{"candidate":ID,"deployment":DEPLOYMENT}),True)
+
+tool("kb_handoff","Read the short summary, detailed discovery report and audience-scoped portable layer together.",obj(RUN,{"deployment":DEPLOYMENT}),True)

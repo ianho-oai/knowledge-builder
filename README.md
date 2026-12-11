@@ -1,6 +1,6 @@
 # Knowledge Builder for Codex
 
-Build a source-backed knowledge layer from tools your team already uses. Start from real questions, trace their sources, review the evidence, and export a versioned local layer. Use the saved connector checkpoints and journal to maintain it over time.
+Knowledge Builder helps a team decide what knowledge to keep in its existing tools, what to curate, and what to index. It starts with real questions, checks the connected sources, and produces a private handoff before anything is hosted.
 
 ## Install
 
@@ -13,9 +13,13 @@ codex plugin add knowledge-builder@knowledge-tools
 
 For a local checkout, run `codex plugin marketplace add .` from the repo root.
 
-Open a fresh Codex task, select **Knowledge Builder**, and ask it to build a private draft from named sources. The compact panel shows progress and decisions. An offline walkthrough uses fictional sources through “Start the travel example and open its run panel.”
+Open a fresh Codex chat, select **Knowledge Builder**, and try: “Find how new teammates locate our onboarding guides. Show me what you checked, which sources to trust, and where we should maintain the result.”
 
-The plugin uses the connectors visible in the current Codex session. It keeps an owner-private authoring ledger on the local executor and can export Markdown, JSON, SQLite and JSONL. The output can stay local, or you can choose a verified destination and authorize delivery. No external hosting is needed for a local build.
+## What you get
+
+- **A five-minute summary** with the main findings, a rough architecture diagram, and decisions for the team.
+- **A discovery report and deployment guide** explaining connector coverage, evidence gaps, and the trade-offs between viable destinations.
+- **A portable raw bundle** with a cited reader guide, JSON, SQLite, JSONL search records, and checksums. Keep it local or ask the plugin to stage a wiki document, database, or search index. Hosting or writing to a team destination is a separate decision.
 
 [Plugin guide](plugins/knowledge-builder/README.md) · [Incremental maintenance and data export](plugins/knowledge-builder/docs/maintenance.md)
 
@@ -28,4 +32,4 @@ python3 scripts/package.py build --output ./knowledge-builder.zip
 python3 scripts/package.py verify --archive ./knowledge-builder.zip
 ```
 
-For the Codex install smoke check, set `KB_TEST_CODEX` to the full path of a compatible Codex CLI before running the test suite. The browser test uses Playwright and runs against a disposable private store.
+For the Codex install smoke check, set `KB_TEST_CODEX` to the full path of a compatible Codex CLI before running the test suite.

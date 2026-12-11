@@ -11,6 +11,29 @@ Use the local pack exporter for customer-owned files where explicitly authorized
 
 [Tool contracts and record conventions](../knowledge/references/operations.md)
 
-For a team or shared knowledge-base request, generate a working hub even when the goal is draft. Call kb_hub for the exact candidate and run scripts/team_hub.py in the installed plugin directory with RUN, the selected private output folder and --candidate HASH. Return the index.html link. Open and test search. Markdown is a companion export. When a native destination is selected, prepare the stable native page set as well. [Team hubs](../../docs/team-hubs.md)
+## Write the handoff
 
-After build, inspect kb_data and show the actual local representation. Where an export is authorized, use scripts/export_layer.py for Markdown, JSON, SQLite and JSONL in one private revision directory. Open the result and validate counts, source links and a representative query. Use hosting only after the raw layer exists.
+Read the report and portable layer from kb_handoff. Write a private UTF-8 JSON object for `--brief` using these keys. Use ordinary words, one thought per bullet and only facts traceable to this run. Keep the whole summary under 400 words where possible.
+
+| Key | What to write |
+| --- | --- |
+| `focus` | One sentence naming the reader and the questions this covers. |
+| `discovery` | One to three short bullets naming the connectors checked, what worked or failed, and what that means for the reader. |
+| `findings` | One to three short bullets answering the questions. Lead with the most useful answer. |
+| `decided` | Zero to two short bullets for choices actually made. Use an empty list if none. |
+| `recommendation` | One sentence naming the specific destination or next discovery step and why it fits. |
+| `destination` | Optional short diagram label (up to 72 characters). Name the recommended page, repo, index or database; for split placement, name both routes. |
+| `adoption` | One to three short bullets for choices the team still owns. Say who needs to choose or check what before implementation. Clearly mark proposals. |
+| `limits` | One or two consequential gaps or verification limits. |
+
+Put scope and freshness limits beside claims that readers may act on. Cite a primary source beside time-sensitive guidance. Reserve decisions already made for choices that change what the team should do. In the report diagram, check that cited sources, local files and the proposed destination match the evidence.
+
+Use strings for destination, focus and recommendation and arrays of strings for the other fields. Each item can have at most 35 words. Distinguish opening a source, testing a lookup, and an independent reader confirming an answer. Keep sensitive operator evidence out of reusable reader files.
+
+For a local pilot with a staging test, export the candidate raw records first with scripts/export_layer.py. Run implement.py on that directory, record the actual lookup and limits, then emit one final handoff. With a native snapshot on another executor, use a separate private scratch folder for staging. Keep scratch exports outside the handoff directory.
+
+For a full discovery, prepare DEPLOYMENT.json using [hosting](../hosting/SKILL.md). Keep the summary to the recommendation, the strongest evidence and the decision the owner must make.
+
+Run `python3 scripts/export_handoff.py RUN_ID PRIVATE_OUTPUT --brief BRIEF.json --deployment DEPLOYMENT.json` against the same store. When the native tool accepts deployment, pass the same object to kb_handoff to carry it in the snapshot. For a native store on another executor, add `--snapshot FILE` with the private structured kb_handoff result. Open summary.md and verify its claims against discovery-report.md, then exercise a representative lookup in raw/. Open every local link in the summary or verify its target exists. For incomplete discovery explain what is missing and what would unblock it. Use the implement skill only after the customer opts in.
+
+Follow [Updates in Codex](../knowledge/references/updates.md) for the final reply.

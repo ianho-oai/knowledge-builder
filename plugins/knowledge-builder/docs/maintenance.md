@@ -16,7 +16,7 @@ Relationships are private discovery records grounded in both source versions. Ca
 
 ## Export and placement
 
-A normal build creates a versioned local candidate. Ask kb_data for the reviewed structured rows and kb_host_options for a sizing recommendation. To get a portable directory, run:
+A normal discovery finishes with scripts/export_handoff.py and delivers summary.md and discovery-report.md alongside raw/. A raw-only export can also be requested for a versioned local candidate. Ask kb_data for the reviewed structured rows and kb_host_options for a sizing recommendation. To get a portable directory, run:
 
 ```sh
 python3 scripts/export_layer.py RUN_ID ./private-data --candidate CANDIDATE_HASH
